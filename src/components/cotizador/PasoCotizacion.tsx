@@ -137,6 +137,13 @@ export function PasoCotizacion({ sesion, catalogo, financieras, seleccionInicial
     setEngancheElegido(null);
   };
 
+  /** Al cambiar de categoría se elige el primer auto de esa categoría, para que la tarjeta no muestre uno de otro tipo. */
+  const elegirTipo = (tipo: string) => {
+    setFiltroTipo(tipo);
+    const primero = tipo === TODOS ? modelos[0] : modelos.find((m) => m.tipoVehiculo === tipo);
+    if (primero && primero.clave !== claveModelo) elegirModelo(primero.clave);
+  };
+
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     if (!modelo || !version || !financiera || !resumen) return;
@@ -181,25 +188,38 @@ export function PasoCotizacion({ sesion, catalogo, financieras, seleccionInicial
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1">
             {tipos.map((tipo) => (
-              <Chip key={tipo} seleccionado={filtroTipo === tipo} onClick={() => setFiltroTipo(tipo)}>{tipo}</Chip>
+              <Chip key={tipo} seleccionado={filtroTipo === tipo} onClick={() => elegirTipo(tipo)}>{tipo}</Chip>
             ))}
           </div>
         </div>
 
         {modelo && version && (
           <div className="mt-6 grid gap-7 lg:grid-cols-[1.25fr_1fr]">
-            <Tarjeta className="relative overflow-hidden bg-[radial-gradient(120%_90%_at_50%_100%,#dfe9f2_0,#f7fafc_60%,#fff_100%)] px-6 pt-6 pb-5 sm:px-8">
-              <span className="absolute top-6 right-6 rounded-full border border-linea bg-white px-3 py-1.5 text-[12.5px] font-semibold">
+            <Tarjeta className="relative min-h-[260px] overflow-hidden bg-[radial-gradient(120%_90%_at_50%_100%,#dfe9f2_0,#f7fafc_60%,#fff_100%)] sm:min-h-[320px]">
+              {version.imagenUrl ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={version.imagenUrl} alt={`${modelo.marca} ${modelo.modelo} ${version.version}`} className="absolute inset-0 h-full w-full object-cover object-center" />
+                  {/* degradado para que el texto blanco se lea sobre cualquier foto */}
+                  <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/70 via-black/30 to-transparent" />
+                </>
+              ) : (
+                <IlustracionAuto className="absolute inset-x-6 top-1/2 w-[calc(100%-3rem)] -translate-y-1/2 sm:inset-x-8 sm:w-[calc(100%-4rem)]" />
+              )}
+
+              <span className="absolute top-4 right-4 rounded-full bg-white/85 px-2.5 py-1 text-[11.5px] font-medium text-gris backdrop-blur sm:top-5 sm:right-5">
                 {version.tipoVehiculo} · {version.anioModelo}
               </span>
-              <p className="font-titulo text-[13px] font-bold tracking-[0.1em] text-gris uppercase">{modelo.marca}</p>
-              <p className="font-titulo text-4xl font-extrabold tracking-tight text-azul sm:text-[44px]">{modelo.modelo}</p>
-              {version.imagenUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={version.imagenUrl} alt={`${modelo.marca} ${modelo.modelo} ${version.version}`} className="mt-6 aspect-[52/20] w-full object-contain" />
-              ) : (
-                <IlustracionAuto className="mt-6 w-full" />
-              )}
+
+              <div className={`absolute inset-x-0 bottom-0 px-6 pb-5 sm:px-8 sm:pb-6 ${version.imagenUrl ? "text-white" : ""}`}>
+                <p className={`font-titulo text-[11px] font-semibold tracking-[0.22em] uppercase ${version.imagenUrl ? "text-white/80" : "text-gris"}`}>
+                  {modelo.marca}
+                </p>
+                <p className="mt-0.5 flex min-w-0 items-baseline gap-2 font-titulo">
+                  <span className={`truncate text-2xl font-bold tracking-tight sm:text-[28px] ${version.imagenUrl ? "" : "text-azul"}`}>{modelo.modelo}</span>
+                  <span className={`truncate text-[14px] font-medium ${version.imagenUrl ? "text-white/80" : "text-gris"}`}>{version.version}</span>
+                </p>
+              </div>
             </Tarjeta>
 
             <Tarjeta className="p-6 sm:p-7">
@@ -245,10 +265,10 @@ export function PasoCotizacion({ sesion, catalogo, financieras, seleccionInicial
             const activo = m.clave === claveModelo;
             return (
               <button key={m.clave} type="button" aria-pressed={activo} onClick={() => elegirModelo(m.clave)}
-                className={`w-[172px] shrink-0 rounded-2xl border-[1.5px] bg-white p-3 text-left transition ${activo ? "border-azul shadow-[0_0_0_1px] shadow-azul" : "border-linea hover:border-gris-claro"}`}>
+                className={`flex w-[172px] shrink-0 flex-col justify-start rounded-2xl border-[1.5px] bg-white p-3 text-left transition ${activo ? "border-azul shadow-[0_0_0_1px] shadow-azul" : "border-linea hover:border-gris-claro"}`}>
                 {m.imagenUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={m.imagenUrl} alt="" className="h-16 w-full object-contain" />
+                  <img src={m.imagenUrl} alt="" className="h-16 w-full rounded-lg object-cover object-center" />
                 ) : (
                   <IlustracionAuto className="h-16 w-full" />
                 )}
