@@ -1,0 +1,9 @@
+# Catálogo de EJEMPLO para desarrollo: reemplazar con el archivo real que entregue Comercial (RC-03).
+# Columnas: marca,modelo,version,anio_modelo,tipo_vehiculo,precio_lista,imagen_url,activo
+marca,modelo,version,anio_modelo,tipo_vehiculo,precio_lista,imagen_url,activo
+Nissan,March,Advance,2026,Subcompacto,289900,,true
+Nissan,Versa,Advance CVT,2026,Sedán compacto,350000,,true
+Chevrolet,Aveo,LT,2026,Sedán compacto,315000,,true
+Kia,Seltos,EX,2026,SUV / Crossover,489900,,true
+Toyota,Hilux,Doble cabina,2026,Pickup,629900,,true
+Audi,A3,Sedán 35 TFSI,2026,Premium / Lujo,749900,,true

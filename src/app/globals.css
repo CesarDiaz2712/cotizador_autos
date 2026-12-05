@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/* Identidad de AlejoCredi (RI-10). Colores propuestos: reemplazar con la paleta oficial. */
+@theme inline {
+  --color-azul: #0e2a47;
+  --color-azul-medio: #16406b;
+  --color-turquesa: #14a3b4;
+  --color-turquesa-oscuro: #0f8796;
+  --color-turquesa-claro: #e3f6f8;
+  --color-ambar: #f2a516;
+  --color-tinta: #0b1320;
+  --color-gris: #5f6b7a;
+  --color-gris-claro: #9aa5b1;
+  --color-linea: #e6eaef;
+  --color-fondo: #f5f7fa;
+  --color-error: #d92d20;
+  --font-sans: var(--font-inter);
+  --font-titulo: var(--font-jakarta);
+}
+
+body {
+  background: var(--color-fondo);
+  color: var(--color-tinta);
+}
+
+/* Montos con ancho fijo: no "bailan" al mover el enganche */
+.cifra {
+  font-family: var(--font-jakarta);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}

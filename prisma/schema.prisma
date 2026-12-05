@@ -1,0 +1,271 @@
+// ============================================================
+// Cotizador de Autos AlejoCredi — Esquema de base de datos (MVP)
+// Prisma ORM 7 · PostgreSQL (Supabase)
+// ============================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Enumeraciones ----------
+
+enum TipoFinanciera {
+  CASA
+  EXTERNA
+}
+
+enum ModoSeguro {
+  CONTADO
+  CREDITO
+}
+
+enum EstatusLead {
+  NUEVO
+  CONTACTADO
+  EN_TRAMITE
+  APROBADO
+  RECHAZADO
+  VENDIDO
+}
+
+enum TipoCorreo {
+  LEAD_NUEVO
+  LEAD_REACTIVADO
+  SOLICITA_CONTACTO
+}
+
+enum ResultadoEnvio {
+  ENVIADO
+  FALLIDO
+}
+
+// ---------- 1. Lead (RF-01, RF-02, RF-06, RF-18) ----------
+
+model Lead {
+  id              String   @id @default(cuid())
+  nombre          String   @db.VarChar(80)
+  apellidos       String   @db.VarChar(120)
+  fechaNacimiento DateTime @map("fecha_nacimiento") @db.Date
+  celular         String   @unique @db.VarChar(10)
+  correo          String   @unique @db.VarChar(160)
+  estado          String   @db.VarChar(40)
+
+  // Origen de la visita
+  utmSource   String? @map("utm_source") @db.VarChar(100)
+  utmMedium   String? @map("utm_medium") @db.VarChar(100)
+  utmCampaign String? @map("utm_campaign") @db.VarChar(100)
+
+  // Consentimiento (LFPDPPP)
+  avisoAceptadoEn   DateTime @map("aviso_aceptado_en")
+  avisoIp           String   @map("aviso_ip") @db.VarChar(45)
+  aceptaPromociones Boolean  @default(false) @map("acepta_promociones")
+
+  // Seguimiento
+  estatus           EstatusLead @default(NUEVO)
+  ultimaActividadEn DateTime    @default(now()) @map("ultima_actividad_en")
+  ultimoCorreoEn    DateTime?   @map("ultimo_correo_en")
+
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  cotizaciones Cotizacion[]
+  correos      EnvioCorreo[]
+  registros    RegistroContacto[]
+
+  @@index([estatus, creadoEn])
+  @@map("leads")
+}
+
+// ---------- 1b. Registro de contacto (RF-01, RF-02, RF-18, RS-05) ----------
+// Cada vez que alguien llena el paso 1 se guarda un registro con lo que capturó.
+// Si el celular o correo ya existían, el lead conserva sus datos originales:
+// así nadie puede alterar ni ver los datos de otra persona escribiendo su celular.
+
+model RegistroContacto {
+  id              String   @id @default(cuid())
+  leadId          String   @map("lead_id")
+  lead            Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  nombre          String   @db.VarChar(80)
+  apellidos       String   @db.VarChar(120)
+  fechaNacimiento DateTime @map("fecha_nacimiento") @db.Date
+  celular         String   @db.VarChar(10)
+  correo          String   @db.VarChar(160)
+  estado          String   @db.VarChar(40)
+
+  utmSource   String? @map("utm_source") @db.VarChar(100)
+  utmMedium   String? @map("utm_medium") @db.VarChar(100)
+  utmCampaign String? @map("utm_campaign") @db.VarChar(100)
+
+  // Consentimiento de este registro (LFPDPPP)
+  avisoAceptadoEn   DateTime @map("aviso_aceptado_en")
+  avisoIp           String   @map("aviso_ip") @db.VarChar(45)
+  aceptaPromociones Boolean  @default(false) @map("acepta_promociones")
+
+  creadoEn DateTime @default(now()) @map("creado_en")
+
+  cotizaciones Cotizacion[]
+
+  @@index([leadId, creadoEn])
+  @@map("registros_contacto")
+}
+
+// ---------- 2. Cotización (RF-13 a RF-16, RF-19, RN-06, RN-07) ----------
+
+model Cotizacion {
+  id    String @id @default(cuid())
+  folio String @unique @db.VarChar(20) // COT-AAAA-NNNNNN
+
+  leadId String @map("lead_id")
+  lead   Lead   @relation(fields: [leadId], references: [id], onDelete: Restrict)
+
+  autoId String @map("auto_id")
+  auto   Auto   @relation(fields: [autoId], references: [id], onDelete: Restrict)
+
+  financieraId Int        @map("financiera_id")
+  financiera   Financiera @relation(fields: [financieraId], references: [id], onDelete: Restrict)
+
+  // Seguridad (RS-05): la cotización solo se muestra en la sesión que la creó y con su código de acceso
+  registroContactoId String?           @map("registro_contacto_id")
+  registroContacto   RegistroContacto? @relation(fields: [registroContactoId], references: [id], onDelete: SetNull)
+  tokenAcceso        String            @unique @default(dbgenerated("gen_random_uuid()::text")) @map("token_acceso") @db.VarChar(64)
+
+  // Copia del auto al momento de cotizar
+  autoDescripcion String @map("auto_descripcion") @db.VarChar(200)
+  tipoVehiculo    String @map("tipo_vehiculo") @db.VarChar(40)
+
+  // Datos capturados
+  precio     Decimal    @db.Decimal(14, 2)
+  enganche   Decimal    @db.Decimal(14, 2)
+  plazoMeses Int        @map("plazo_meses")
+  modoSeguro ModoSeguro @map("modo_seguro")
+
+  // Resultados del cálculo
+  montoFinanciado   Decimal  @map("monto_financiado") @db.Decimal(14, 2)
+  comisionConIva    Decimal  @map("comision_con_iva") @db.Decimal(14, 2)
+  primaSeguroAnual  Decimal  @map("prima_seguro_anual") @db.Decimal(14, 2) // con derechos e IVA
+  pagoCredito       Decimal  @map("pago_credito") @db.Decimal(14, 2) // capital + interés + IVA
+  pagoMes1          Decimal  @map("pago_mes_1") @db.Decimal(14, 2)
+  pagoMes13         Decimal? @map("pago_mes_13") @db.Decimal(14, 2) // solo plazos > 12
+  desembolsoInicial Decimal  @map("desembolso_inicial") @db.Decimal(14, 2)
+  totalPagar        Decimal  @map("total_pagar") @db.Decimal(14, 2)
+  cat               Decimal  @db.Decimal(7, 4) // 0.1720 = 17.20 %
+
+  // Copia de parámetros y catálogo usados (RN-06, RNF-11)
+  parametros Json
+
+  vigenteHasta         DateTime  @map("vigente_hasta")
+  contactoSolicitadoEn DateTime? @map("contacto_solicitado_en") // RF-19
+  creadoEn             DateTime  @default(now()) @map("creado_en")
+
+  correos EnvioCorreo[]
+
+  @@index([leadId, creadoEn])
+  @@index([creadoEn])
+  @@map("cotizaciones")
+}
+
+// ---------- 3. Financiera (sección 4.1) ----------
+
+model Financiera {
+  id     Int            @id @default(autoincrement())
+  clave  String         @unique @db.VarChar(20) // CASA, BBVA
+  nombre String         @db.VarChar(80)
+  tipo   TipoFinanciera
+
+  tasaAnual           Decimal @map("tasa_anual") @db.Decimal(6, 4) // 0.1490
+  ivaIntereses        Decimal @map("iva_intereses") @db.Decimal(5, 4) // 0.1600
+  comisionApertura    Decimal @map("comision_apertura") @db.Decimal(6, 4) // 0.0200
+  ivaComision         Decimal @map("iva_comision") @db.Decimal(5, 4) // 0.1600
+  engancheMinimo      Decimal @map("enganche_minimo") @db.Decimal(5, 4) // 0.1000
+  plazosMeses         Int[]   @map("plazos_meses") // {12,24,36,48,60}
+  seguroVidaAlMillar  Decimal @map("seguro_vida_al_millar") @db.Decimal(6, 4) // 0.6000 por cada $1,000
+  derechosPoliza      Decimal @map("derechos_poliza") @db.Decimal(10, 2) // 600.00 por año
+  ivaSeguroAuto       Decimal @map("iva_seguro_auto") @db.Decimal(5, 4) // 0.1600
+  montoMinimo         Decimal @map("monto_minimo") @db.Decimal(14, 2) // 50000.00
+  montoMaximo         Decimal @map("monto_maximo") @db.Decimal(14, 2) // 1500000.00
+  edadMinima          Int     @default(18) @map("edad_minima")
+  edadMaximaAlTermino Int     @default(70) @map("edad_maxima_al_termino")
+  vigenciaDias        Int     @default(15) @map("vigencia_dias")
+
+  activa        Boolean  @default(true)
+  vigenciaDesde DateTime @default(now()) @map("vigencia_desde")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  cotizaciones Cotizacion[]
+
+  @@map("financieras")
+}
+
+// ---------- 4. Tipo de vehículo (RN-03) ----------
+
+model TipoVehiculo {
+  id                    Int     @id @default(autoincrement())
+  nombre                String  @unique @db.VarChar(40)
+  porcentajeSeguroAnual Decimal @map("porcentaje_seguro_anual") @db.Decimal(5, 4) // 0.0450
+
+  autos Auto[]
+
+  @@map("tipos_vehiculo")
+}
+
+// ---------- 5. Catálogo de autos (RF-07, RC-01 a RC-04) ----------
+
+model Auto {
+  id         String @id @default(cuid())
+  marca      String @db.VarChar(60)
+  modelo     String @db.VarChar(60)
+  version    String @db.VarChar(100)
+  anioModelo Int    @map("anio_modelo")
+
+  tipoVehiculoId Int          @map("tipo_vehiculo_id")
+  tipoVehiculo   TipoVehiculo @relation(fields: [tipoVehiculoId], references: [id], onDelete: Restrict)
+
+  precioLista Decimal @map("precio_lista") @db.Decimal(14, 2) // IVA incluido
+  imagenUrl   String? @map("imagen_url")
+  activo      Boolean @default(true)
+
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  cotizaciones Cotizacion[]
+
+  @@unique([marca, modelo, version, anioModelo])
+  @@index([activo, marca, modelo])
+  @@map("autos")
+}
+
+// ---------- 6. Consecutivo de folios por año (RN-07) ----------
+
+model FolioConsecutivo {
+  anio   Int @id
+  ultimo Int @default(0)
+
+  @@map("folios_consecutivo")
+}
+
+// ---------- 7. Registro de correos a ventas (RF-06, RF-18, RF-19) ----------
+
+model EnvioCorreo {
+  id String @id @default(cuid())
+
+  leadId String @map("lead_id")
+  lead   Lead   @relation(fields: [leadId], references: [id], onDelete: Restrict)
+
+  cotizacionId String?     @map("cotizacion_id")
+  cotizacion   Cotizacion? @relation(fields: [cotizacionId], references: [id], onDelete: SetNull)
+
+  tipo         TipoCorreo
+  destinatario String         @db.VarChar(160)
+  resultado    ResultadoEnvio
+  proveedorId  String?        @map("proveedor_id") @db.VarChar(100) // id del mensaje en Resend
+  error        String?
+  enviadoEn    DateTime       @default(now()) @map("enviado_en")
+
+  @@index([leadId, enviadoEn])
+  @@map("envios_correo")
+}
